@@ -477,6 +477,10 @@ class MakeCTe
     /**
      * @var DOMElement
      */
+    protected $gTribSN;
+    /**
+     * @var DOMElement
+     */
     protected $gTribCompraGov;
     /**
      * @var DOMElement
@@ -631,6 +635,10 @@ class MakeCTe
                 }
                 if (isset($this->gTribCompraGov)) {
                     $this->dom->appChild($node, $this->gTribCompraGov, 'Falta tag "gIBSCBS"');
+                }
+                //NT 2026.005 - gTribSN vem após gIBSCBS e antes de gEstornoCred
+                if (isset($this->gTribSN)) {
+                    $this->dom->appChild($this->IBSCBS, $this->gTribSN, 'Falta tag "IBSCBS"');
                 }
                 if (isset($this->gEstornoCred)) {
                     $this->dom->appChild($this->IBSCBS, $this->gEstornoCred, 'Falta tag "IBSCBS"');
@@ -5669,6 +5677,72 @@ class MakeCTe
         );
         $this->gEstornoCred = $estorno;
         return $estorno;
+    }
+
+    /**
+     * Grupo de informações da composição do valor do IBS e da CBS para o Simples Nacional
+     * NT CT-e 2026.005 - gTribSN pai IBSCBS (0-1)
+     *
+     * gIBSSN (0-1) é gerado quando pIBSSN ou vIBSSN forem informados
+     * gCBSSN (0-1) é gerado quando pCBSSN ou vCBSSN forem informados
+     * Valores zero são aceitos (ex.: compra governamental da União em 2027/2028)
+     *
+     * @param stdClass $std
+     * @return DOMElement
+     * @throws DOMException
+     */
+    public function taggTribSN(stdClass $std): DOMElement
+    {
+        $possible = [
+            'pIBSSN', //Alíquota efetiva do IBS para os optantes do Simples 3v2-4
+            'vIBSSN', //Valor do IBS para os optantes do Simples Nacional 13v2
+            'pCBSSN', //Alíquota efetiva da CBS para os optantes do Simples 3v2-4
+            'vCBSSN', //Valor da CBS para os optantes do Simples Nacional 13v2
+        ];
+        $std = $this->equilizeParameters($std, $possible);
+        $identificador = "<IBSCBS/gTribSN> -";
+        $tribSN = $this->dom->createElement("gTribSN");
+        if (isset($std->pIBSSN) || isset($std->vIBSSN)) {
+            $gIBSSN = $this->dom->createElement("gIBSSN");
+            $this->dom->addChild(
+                $gIBSSN,
+                "pIBSSN",
+                $this->conditionalNumberFormatting($std->pIBSSN, 4),
+                true,
+                "$identificador Alíquota efetiva do IBS do SN (pIBSSN)"
+            );
+            $this->dom->addChild(
+                $gIBSSN,
+                "vIBSSN",
+                $this->conditionalNumberFormatting($std->vIBSSN),
+                true,
+                "$identificador Valor do IBS do SN (vIBSSN)"
+            );
+            $tribSN->appendChild($gIBSSN);
+        }
+        if (isset($std->pCBSSN) || isset($std->vCBSSN)) {
+            $gCBSSN = $this->dom->createElement("gCBSSN");
+            $this->dom->addChild(
+                $gCBSSN,
+                "pCBSSN",
+                $this->conditionalNumberFormatting($std->pCBSSN, 4),
+                true,
+                "$identificador Alíquota efetiva da CBS do SN (pCBSSN)"
+            );
+            $this->dom->addChild(
+                $gCBSSN,
+                "vCBSSN",
+                $this->conditionalNumberFormatting($std->vCBSSN),
+                true,
+                "$identificador Valor da CBS do SN (vCBSSN)"
+            );
+            $tribSN->appendChild($gCBSSN);
+        }
+        if (!$tribSN->hasChildNodes()) {
+            $this->errors[] = "$identificador Informe ao menos um dos grupos gIBSSN ou gCBSSN";
+        }
+        $this->gTribSN = $tribSN;
+        return $tribSN;
     }
 
     /**

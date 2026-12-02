@@ -334,21 +334,33 @@ class MakeCTeSimp
      */
     protected $ICMSUFFim;
     /**
-     * @var DOMElement
+     * Grupo IBSCBS de cada det, indexado pela posição do det
+     * (no CT-e Simplificado o IBSCBS fica em det, não em imp)
+     * @var DOMElement[]
      */
-    protected $IBSCBS;
+    protected $IBSCBS = [];
     /**
-     * @var DOMElement
+     * @var DOMElement[]
      */
-    protected $gTribRegular;
+    protected $gTribRegular = [];
     /**
-     * @var DOMElement
+     * @var DOMElement[]
      */
-    protected $gEstornoCred;
+    protected $gEstornoCred = [];
     /**
-     * @var DOMElement
+     * @var DOMElement[]
      */
-    protected $gTribCompraGov;
+    protected $gTribCompraGov = [];
+    /**
+     * NT 2026.005 - gTribSN de cada det
+     * @var DOMElement[]
+     */
+    protected $gTribSN = [];
+    /**
+     * Valores de cada det usados na totalização do grupo total/IBSCBSTot
+     * @var array<int, array<string, float>>
+     */
+    protected $aValoresIBSCBS = [];
     /**
      * NT 2026.002
      * @var array
@@ -471,6 +483,14 @@ class MakeCTeSimp
                     $this->dom->appChild($this->det[$indiceDet], $comp, 'Falta tag "Comp"');
                 }
             }
+            // Monta o grupo IBSCBS do det (após Comp e antes de infNFe/infDocAnt)
+            if ($this->schema == 'PL_CTe_400_RTC' && isset($this->IBSCBS[$indiceDet])) {
+                $this->dom->appChild(
+                    $this->det[$indiceDet],
+                    $this->montaIBSCBSDet($indiceDet),
+                    'Falta tag "det"'
+                );
+            }
             // Monta as "Informações das NF-e"
             if (array_key_exists($indiceDet, $this->infNFe)) {
                 foreach ($this->infNFe[$indiceDet] as $infNFe) {
@@ -570,22 +590,6 @@ class MakeCTeSimp
         if (isset($this->ICMSUFFim)) {
             $this->dom->appChild($this->imp, $this->ICMSUFFim, 'Falta tag "imp"');
         }
-        if ($this->schema == 'PL_CTe_400_RTC') {
-            if (isset($this->IBSCBS)) {
-                $node = $this->IBSCBS->getElementsByTagName("gIBSCBS")->item(0);
-                if (isset($this->gTribRegular)) {
-                    $this->dom->appChild($node, $this->gTribRegular, 'Falta tag "gIBSCBS"');
-                }
-                if (isset($this->gTribCompraGov)) {
-                    $this->dom->appChild($node, $this->gTribCompraGov, 'Falta tag "gIBSCBS"');
-                }
-                if (isset($this->gEstornoCred)) {
-                    $this->dom->appChild($this->IBSCBS, $this->gEstornoCred, 'Falta tag "IBSCBS"');
-                }
-                $this->dom->appChild($this->imp, $this->IBSCBS, 'Falta tag "imp"');
-            }
-        }
-
         $this->dom->appChild($this->infCte, $this->imp, 'Falta tag "imp"');
 
         /* pgtoVinc deve ser anexado depois do imp e antes do total (ordem do XSD) */
@@ -595,6 +599,17 @@ class MakeCTeSimp
                 $this->dom->appChild($pgtoVinc, $pgto, 'Falta tag "pgtoVinc"');
             }
             $this->dom->appChild($this->infCte, $pgtoVinc, 'Falta tag "pgtoVinc"');
+        }
+
+        // Totais do IBS/CBS (total/IBSCBSTot), calculados pela soma dos det
+        if ($this->schema == 'PL_CTe_400_RTC' && !empty($this->IBSCBS) && isset($this->total)) {
+            $ibscbsTot = $this->montaIBSCBSTot();
+            $vTotDFe = $this->total->getElementsByTagName('vTotDFe')->item(0);
+            if (!empty($vTotDFe)) {
+                $this->total->insertBefore($ibscbsTot, $vTotDFe);
+            } else {
+                $this->total->appendChild($ibscbsTot);
+            }
         }
 
         $this->dom->appChild($this->infCte, $this->total, 'Falta tag "total"');
@@ -4025,7 +4040,25 @@ class MakeCTeSimp
             $gIBSCBS->appendChild($gCBS);
             $ibscbs->appendChild($gIBSCBS);
         }
-        $this->IBSCBS = $ibscbs;
+        $indiceDet = $this->indiceDetAtual('IBSCBS');
+        if ($indiceDet !== null) {
+            $this->IBSCBS[$indiceDet] = $ibscbs;
+            //valores do item para a totalização (total/IBSCBSTot)
+            $temGIBSCBS = !is_null($std->vBC) && is_numeric($std->vBC);
+            $this->aValoresIBSCBS[$indiceDet] = [
+                'vBC' => $temGIBSCBS ? (float) $std->vBC : 0.0,
+                'gIBSUF_vDif' => $temGIBSCBS ? (float) ($std->gIBSUF_vDif ?? 0) : 0.0,
+                'gIBSUF_vDevTrib' => $temGIBSCBS ? (float) ($std->gIBSUF_vDevTrib ?? 0) : 0.0,
+                'gIBSUF_vIBSUF' => $temGIBSCBS ? (float) ($std->gIBSUF_vIBSUF ?? 0) : 0.0,
+                'gIBSMun_vDif' => $temGIBSCBS ? (float) ($std->gIBSMun_vDif ?? 0) : 0.0,
+                'gIBSMun_vDevTrib' => $temGIBSCBS ? (float) ($std->gIBSMun_vDevTrib ?? 0) : 0.0,
+                'gIBSMun_vIBSMun' => $temGIBSCBS ? (float) ($std->gIBSMun_vIBSMun ?? 0) : 0.0,
+                'vIBS' => $temGIBSCBS ? (float) $std->vIBS : 0.0,
+                'gCBS_vDif' => $temGIBSCBS ? (float) ($std->gCBS_vDif ?? 0) : 0.0,
+                'gCBS_vDevTrib' => $temGIBSCBS ? (float) ($std->gCBS_vDevTrib ?? 0) : 0.0,
+                'gCBS_vCBS' => $temGIBSCBS ? (float) ($std->gCBS_vCBS ?? 0) : 0.0,
+            ];
+        }
         return $ibscbs;
     }
 
@@ -4109,7 +4142,10 @@ class MakeCTeSimp
             true,
             "$identificador Valor da CBS (vTribRegCB)"
         );
-        $this->gTribRegular = $gTribRegular;
+        $indiceDet = $this->indiceDetAtual('gTribRegular');
+        if ($indiceDet !== null) {
+            $this->gTribRegular[$indiceDet] = $gTribRegular;
+        }
         return $gTribRegular;
     }
 
@@ -4143,8 +4179,220 @@ class MakeCTeSimp
             true,
             "$identificador Valor do CBS a ser estornado (vCBSEstCred)"
         );
-        $this->gEstornoCred = $estorno;
+        $indiceDet = $this->indiceDetAtual('gEstornoCred');
+        if ($indiceDet !== null) {
+            $this->gEstornoCred[$indiceDet] = $estorno;
+            $this->aValoresIBSCBS[$indiceDet]['vIBSEstCred'] = (float) ($std->vIBSEstCred ?? 0);
+            $this->aValoresIBSCBS[$indiceDet]['vCBSEstCred'] = (float) ($std->vCBSEstCred ?? 0);
+        }
         return $estorno;
+    }
+
+    /**
+     * Grupo de informações da composição do valor do IBS e da CBS para o Simples Nacional
+     * NT CT-e 2026.005 - det/IBSCBS/gTribSN (0-1)
+     * Vinculado ao último det informado (tagdet)
+     *
+     * gIBSSN (0-1) é gerado quando pIBSSN ou vIBSSN forem informados
+     * gCBSSN (0-1) é gerado quando pCBSSN ou vCBSSN forem informados
+     * Valores zero são aceitos (ex.: compra governamental da União em 2027/2028)
+     *
+     * @param stdClass $std
+     * @return DOMElement
+     * @throws DOMException
+     */
+    public function taggTribSN(stdClass $std): DOMElement
+    {
+        $possible = [
+            'pIBSSN', //Alíquota efetiva do IBS para os optantes do Simples 3v2-4
+            'vIBSSN', //Valor do IBS para os optantes do Simples Nacional 13v2
+            'pCBSSN', //Alíquota efetiva da CBS para os optantes do Simples 3v2-4
+            'vCBSSN', //Valor da CBS para os optantes do Simples Nacional 13v2
+        ];
+        $std = $this->equilizeParameters($std, $possible);
+        $identificador = "<det/IBSCBS/gTribSN> -";
+        $tribSN = $this->dom->createElement("gTribSN");
+        if (isset($std->pIBSSN) || isset($std->vIBSSN)) {
+            $gIBSSN = $this->dom->createElement("gIBSSN");
+            $this->dom->addChild(
+                $gIBSSN,
+                "pIBSSN",
+                $this->conditionalNumberFormatting($std->pIBSSN, 4),
+                true,
+                "$identificador Alíquota efetiva do IBS do SN (pIBSSN)"
+            );
+            $this->dom->addChild(
+                $gIBSSN,
+                "vIBSSN",
+                $this->conditionalNumberFormatting($std->vIBSSN),
+                true,
+                "$identificador Valor do IBS do SN (vIBSSN)"
+            );
+            $tribSN->appendChild($gIBSSN);
+        }
+        if (isset($std->pCBSSN) || isset($std->vCBSSN)) {
+            $gCBSSN = $this->dom->createElement("gCBSSN");
+            $this->dom->addChild(
+                $gCBSSN,
+                "pCBSSN",
+                $this->conditionalNumberFormatting($std->pCBSSN, 4),
+                true,
+                "$identificador Alíquota efetiva da CBS do SN (pCBSSN)"
+            );
+            $this->dom->addChild(
+                $gCBSSN,
+                "vCBSSN",
+                $this->conditionalNumberFormatting($std->vCBSSN),
+                true,
+                "$identificador Valor da CBS do SN (vCBSSN)"
+            );
+            $tribSN->appendChild($gCBSSN);
+        }
+        if (!$tribSN->hasChildNodes()) {
+            $this->errors[] = "$identificador Informe ao menos um dos grupos gIBSSN ou gCBSSN";
+        }
+        $indiceDet = $this->indiceDetAtual('gTribSN');
+        if ($indiceDet !== null) {
+            $this->gTribSN[$indiceDet] = $tribSN;
+            $this->aValoresIBSCBS[$indiceDet]['vIBSSN'] = (float) ($std->vIBSSN ?? 0);
+            $this->aValoresIBSCBS[$indiceDet]['vCBSSN'] = (float) ($std->vCBSSN ?? 0);
+        }
+        return $tribSN;
+    }
+
+    /**
+     * Retorna a posição do último det informado, ao qual os grupos de IBS/CBS são vinculados.
+     * Registra erro se nenhum det tiver sido informado.
+     *
+     * @param string $tag
+     * @return int|null
+     */
+    private function indiceDetAtual(string $tag): ?int
+    {
+        if (empty($this->det)) {
+            $this->errors[] = "<$tag> - No CT-e Simplificado o grupo IBSCBS pertence ao det: "
+                . "chame tagdet() antes de informar $tag";
+            return null;
+        }
+        return count($this->det) - 1;
+    }
+
+    /**
+     * Monta o grupo IBSCBS do det com seus subgrupos, na ordem do schema (TTribCTe):
+     * CST, cClassTrib, indDoacao, gIBSCBS (gTribRegular, gTribCompraGov), gTribSN, gEstornoCred
+     *
+     * @param int $indiceDet
+     * @return DOMElement
+     */
+    private function montaIBSCBSDet(int $indiceDet): DOMElement
+    {
+        $ibscbs = $this->IBSCBS[$indiceDet];
+        $gIBSCBS = $ibscbs->getElementsByTagName("gIBSCBS")->item(0);
+        foreach ([$this->gTribRegular, $this->gTribCompraGov] as $grupos) {
+            if (isset($grupos[$indiceDet])) {
+                if (empty($gIBSCBS)) {
+                    $this->errors[] = "<det/IBSCBS> - Item " . ($indiceDet + 1) . ": "
+                        . "<{$grupos[$indiceDet]->nodeName}> exige o grupo gIBSCBS (informe vBC em tagIBSCBS)";
+                    continue;
+                }
+                $this->dom->appChild($gIBSCBS, $grupos[$indiceDet], 'Falta tag "gIBSCBS"');
+            }
+        }
+        if (isset($this->gTribSN[$indiceDet])) {
+            $this->dom->appChild($ibscbs, $this->gTribSN[$indiceDet], 'Falta tag "IBSCBS"');
+        }
+        if (isset($this->gEstornoCred[$indiceDet])) {
+            $this->dom->appChild($ibscbs, $this->gEstornoCred[$indiceDet], 'Falta tag "IBSCBS"');
+        }
+        return $ibscbs;
+    }
+
+    /**
+     * Monta o grupo total/IBSCBSTot pela soma dos valores de IBS/CBS informados nos det.
+     * gTribSN (NT 2026.005) é gerado se ao menos um det tiver gTribSN (RV 1110),
+     * com vIBSSN e vCBSSN iguais à soma dos itens (RV 1111 e 1112).
+     *
+     * @return DOMElement
+     */
+    private function montaIBSCBSTot(): DOMElement
+    {
+        $soma = function (string $campo): float {
+            $total = 0.0;
+            foreach (array_keys($this->IBSCBS) as $indiceDet) {
+                $total += $this->aValoresIBSCBS[$indiceDet][$campo] ?? 0;
+            }
+            return round($total, 2);
+        };
+        $identificador = "<total/IBSCBSTot> -";
+        $tot = $this->dom->createElement("IBSCBSTot");
+        $this->dom->addChild(
+            $tot,
+            "vBCIBSCBS",
+            $this->conditionalNumberFormatting($soma('vBC')),
+            true,
+            "$identificador Valor total da BC do IBS e da CBS (vBCIBSCBS)"
+        );
+        $gIBS = $this->dom->createElement("gIBS");
+        $gIBSUF = $this->dom->createElement("gIBSUF");
+        $this->dom->addChild($gIBSUF, "vDif", $this->conditionalNumberFormatting($soma('gIBSUF_vDif')), true);
+        $this->dom->addChild($gIBSUF, "vDevTrib", $this->conditionalNumberFormatting($soma('gIBSUF_vDevTrib')), true);
+        $this->dom->addChild($gIBSUF, "vIBSUF", $this->conditionalNumberFormatting($soma('gIBSUF_vIBSUF')), true);
+        $gIBS->appendChild($gIBSUF);
+        $gIBSMun = $this->dom->createElement("gIBSMun");
+        $this->dom->addChild($gIBSMun, "vDif", $this->conditionalNumberFormatting($soma('gIBSMun_vDif')), true);
+        $this->dom->addChild(
+            $gIBSMun,
+            "vDevTrib",
+            $this->conditionalNumberFormatting($soma('gIBSMun_vDevTrib')),
+            true
+        );
+        $this->dom->addChild($gIBSMun, "vIBSMun", $this->conditionalNumberFormatting($soma('gIBSMun_vIBSMun')), true);
+        $gIBS->appendChild($gIBSMun);
+        $this->dom->addChild($gIBS, "vIBS", $this->conditionalNumberFormatting($soma('vIBS')), true);
+        $tot->appendChild($gIBS);
+        $gCBS = $this->dom->createElement("gCBS");
+        $this->dom->addChild($gCBS, "vDif", $this->conditionalNumberFormatting($soma('gCBS_vDif')), true);
+        $this->dom->addChild($gCBS, "vDevTrib", $this->conditionalNumberFormatting($soma('gCBS_vDevTrib')), true);
+        $this->dom->addChild($gCBS, "vCBS", $this->conditionalNumberFormatting($soma('gCBS_vCBS')), true);
+        $tot->appendChild($gCBS);
+        //NT 2026.005 - totais do Simples Nacional
+        if (!empty(array_intersect_key($this->gTribSN, $this->IBSCBS))) {
+            $gTribSN = $this->dom->createElement("gTribSN");
+            $this->dom->addChild(
+                $gTribSN,
+                "vIBSSN",
+                $this->conditionalNumberFormatting($soma('vIBSSN')),
+                true,
+                "$identificador Valor total do IBS do SN (vIBSSN)"
+            );
+            $this->dom->addChild(
+                $gTribSN,
+                "vCBSSN",
+                $this->conditionalNumberFormatting($soma('vCBSSN')),
+                true,
+                "$identificador Valor total da CBS do SN (vCBSSN)"
+            );
+            $tot->appendChild($gTribSN);
+        }
+        if (!empty(array_intersect_key($this->gEstornoCred, $this->IBSCBS))) {
+            $gEst = $this->dom->createElement("gEstornoCred");
+            $this->dom->addChild(
+                $gEst,
+                "vIBSEstCred",
+                $this->conditionalNumberFormatting($soma('vIBSEstCred')),
+                true,
+                "$identificador Valor total do IBS estornado (vIBSEstCred)"
+            );
+            $this->dom->addChild(
+                $gEst,
+                "vCBSEstCred",
+                $this->conditionalNumberFormatting($soma('vCBSEstCred')),
+                true,
+                "$identificador Valor total da CBS estornada (vCBSEstCred)"
+            );
+            $tot->appendChild($gEst);
+        }
+        return $tot;
     }
 
     /**
@@ -4207,7 +4455,10 @@ class MakeCTeSimp
             true,
             "$identificador Valor do Tributo da CBS calculado. (vTribCBS)"
         );
-        $this->gTribCompraGov = $gTrib;
+        $indiceDet = $this->indiceDetAtual('gTribCompraGov');
+        if ($indiceDet !== null) {
+            $this->gTribCompraGov[$indiceDet] = $gTrib;
+        }
         return $gTrib;
     }
 
