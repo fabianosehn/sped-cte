@@ -662,10 +662,13 @@ class MakeCTe
                     $this->dom->appChild($this->IBSCBS, $this->gEstornoCred, 'Falta tag "IBSCBS"');
                 }
                 $this->dom->appChild($this->imp, $this->IBSCBS, 'Falta tag "imp"');
-                if (isset($this->vTotDFe)) {
-                    $this->dom->appChild($this->imp, $this->vTotDFe, 'Falta tag "imp"');
-                }
+                // if (isset($this->vTotDFe)) {
+                //     $this->dom->appChild($this->imp, $this->vTotDFe, 'Falta tag "imp"');
+                // }
             }
+        }
+        if (isset($this->vTotDFe)) {
+            $this->dom->appChild($this->imp, $this->vTotDFe, 'Falta tag "imp"');
         }
         $this->dom->appChild($this->infCte, $this->imp, 'Falta tag "imp"');
         if (!empty($this->pgtoVinc)) {
@@ -3156,7 +3159,7 @@ class MakeCTe
                             $this->conditionalNumberFormatting($std->pRedBCOutraUF),
                             false,
                             "$identificador Percentual Red "
-                            . "BC Outra UF"
+                                . "BC Outra UF"
                         );
                     }
                     $this->dom->addChild(
@@ -5159,7 +5162,7 @@ class MakeCTe
             $std->CNPJ,
             true,
             "Informar o CNPJ da pessoa jurídica responsável pelo sistema "
-            . "utilizado na emissão do documento fiscal eletrônico"
+                . "utilizado na emissão do documento fiscal eletrônico"
         );
         $this->dom->addChild(
             $infRespTec,
@@ -5167,7 +5170,7 @@ class MakeCTe
             $std->xContato,
             true,
             "Informar o nome da pessoa a ser contatada na empresa desenvolvedora "
-            . "do sistema utilizado na emissão do documento fiscal eletrônico"
+                . "do sistema utilizado na emissão do documento fiscal eletrônico"
         );
         $this->dom->addChild(
             $infRespTec,
@@ -5175,7 +5178,7 @@ class MakeCTe
             $std->email,
             true,
             "Informar o e-mail da pessoa a ser contatada na empresa "
-            . "desenvolvedora do sistema."
+                . "desenvolvedora do sistema."
         );
         $this->dom->addChild(
             $infRespTec,
@@ -5183,7 +5186,7 @@ class MakeCTe
             $std->fone,
             true,
             "Informar o telefone da pessoa a ser contatada na empresa "
-            . "desenvolvedora do sistema."
+                . "desenvolvedora do sistema."
         );
         if (!empty($std->CSRT) && !empty($std->idCSRT)) {
             $this->csrt = $std->CSRT;
@@ -5424,7 +5427,7 @@ class MakeCTe
                     $this->conditionalNumberFormatting($std->gIBSUF_pAliqEfet ?? null),
                     true,
                     "$identificador Alíquota Efetiva do IBS de competência das UF "
-                    . "que será aplicada a Base de Cálculo (pAliqEfet)"
+                        . "que será aplicada a Base de Cálculo (pAliqEfet)"
                 );
                 $gIBSUF->appendChild($gRed);
             }
@@ -5502,7 +5505,7 @@ class MakeCTe
                     $this->conditionalNumberFormatting($std->gIBSMun_pAliqEfet ?? null),
                     true,
                     "$identificador Alíquota Efetiva do IBS de competência das UF que será aplicada "
-                    . "a Base de Cálculo (pAliqEfet)"
+                        . "a Base de Cálculo (pAliqEfet)"
                 );
                 $gIBSMun->appendChild($gRed);
             }
@@ -5587,7 +5590,7 @@ class MakeCTe
                     $this->conditionalNumberFormatting($std->gCBS_pAliqEfet ?? null),
                     true,
                     "$identificador Alíquota Efetiva do IBS de competência das UF que será aplicada "
-                    . "a Base de Cálculo (pAliqEfet)"
+                        . "a Base de Cálculo (pAliqEfet)"
                 );
                 $gCBS->appendChild($gRed);
             }
@@ -5641,7 +5644,7 @@ class MakeCTe
             $std->cClassTribReg,
             true,
             "$identificador Informar qual seria o cClassTrib caso não cumprida a condição "
-            . "resolutória/suspensiva (cClassTribReg)"
+                . "resolutória/suspensiva (cClassTribReg)"
         );
         $this->dom->addChild(
             $gTribRegular,
